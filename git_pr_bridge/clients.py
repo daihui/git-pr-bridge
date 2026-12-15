@@ -5,7 +5,7 @@ import http.client
 import json
 import os
 import subprocess
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from .config import Project
 
@@ -29,6 +29,14 @@ class GitHub:
         if result.returncode:
             raise RuntimeError(f"GitHub {method} {path.split('?')[0]} failed")
         return json.loads(result.stdout)
+
+    def branch_tip(self, branch):
+        # Matching refs may return siblings such as pr-10 when pr-1 is absent.
+        refs = self("git/matching-refs/heads/" + quote(branch, safe="/"))
+        for ref in refs:
+            if ref["ref"] == "refs/heads/" + branch:
+                return ref["object"]["sha"]
+        return ""
 
     def verify(self, write):
         info = self("")

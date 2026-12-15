@@ -20,7 +20,8 @@ def git(repo, env, *args):
 
 
 class Transport:
-    def __init__(self, project: Project, root: Path):
+    def __init__(self, project: Project, root: Path, github=None):
+        self.github = github
         self.repo = root / "objects.git"
         self.bb = project.bb_git
         self.gh = project.gh_url + ".git"
@@ -59,7 +60,11 @@ class Transport:
         if self.fetch(self.bb_env, self.bb, ref) != source:
             raise ValueError("Bitbucket PR changed during fetch, retry next round")
         target = f"refs/heads/{self.prefix}{number}"
-        current = self.head(self.env, self.gh, target)
+        current = (
+            self.github.branch_tip(f"{self.prefix}{number}")
+            if self.github
+            else self.head(self.env, self.gh, target)
+        )
         if current == source:
             return
         if current and current != previous:
@@ -78,8 +83,15 @@ class Transport:
     def mirror(self, branch, apply):
         """Publish a selected branch by fast-forward only. Never prune target refs."""
         ref = f"refs/heads/{branch}"
-        source = self.fetch(self.env, self.gh, ref)
+        self.repo.mkdir(exist_ok=True)
         current = self.head(self.bb_env, self.bb, ref)
+        if self.github:
+            tip = self.github.branch_tip(branch)
+            if not tip:
+                raise ValueError(f"Missing GitHub branch: {branch}")
+            if current == tip:
+                return
+        source = self.fetch(self.env, self.gh, ref)
         if current == source:
             return
         print(f"{branch}: {current[:12] or 'new'} -> {source[:12]}")

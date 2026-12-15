@@ -134,3 +134,25 @@ def test_fast_forward_preview_and_refusal(tmp_path):
 
 def test_example_loads():
     assert load_projects(Path("projects.example.toml"))[0].mirror_branches == []
+
+
+def test_github_branch_tip_ignores_prefix_neighbors(monkeypatch):
+    project = Project("sample", "example/sample", "https://bb.example.org", "TEAM", "source", "bot")
+    refs = [{"ref": "refs/heads/bridge/pr-10", "object": {"sha": "a" * 40}}]
+    monkeypatch.setattr(GitHub, "__call__", lambda self, path: refs)
+    gh = GitHub(project)
+    assert gh.branch_tip("bridge/pr-1") == ""
+    assert gh.branch_tip("bridge/pr-10") == "a" * 40
+
+
+def test_unchanged_mirror_does_not_fetch_or_push(tmp_path, monkeypatch):
+    project = Project("docs", "example/docs", "https://bb.example.org", "TEAM", "docs", "bot")
+    gh = GitHub(project)
+    transport = Transport(project, tmp_path, gh)
+    monkeypatch.setattr(transport, "head", lambda *args: "c" * 40)
+    monkeypatch.setattr(gh, "branch_tip", lambda branch: "c" * 40)
+    monkeypatch.setattr(transport, "fetch", lambda *args: pytest.fail("unnecessary fetch"))
+    transport.mirror("main", True)
+    monkeypatch.setattr(gh, "branch_tip", lambda branch: "")
+    with pytest.raises(ValueError, match="Missing GitHub branch"):
+        transport.mirror("main", True)

@@ -20,7 +20,7 @@ def run_project(project, root, apply):
         print(f"[{project.name}] {project.project}/{project.slug} <-> {project.github}")
         gh = GitHub(project)
         gh.verify(write=project.pull_requests and apply)
-        transport = Transport(project, folder)
+        transport = Transport(project, folder, gh)
         failed = False
         if project.pull_requests:
             try:
