@@ -1,0 +1,27 @@
+# One section per project. Copy to ~/.config/git-pr-bridge/projects.toml.
+[[projects]]
+name = "engine"
+github = "example-org/engine"
+bitbucket_url = "https://bitbucket.example.org"
+project = "TEAM"
+slug = "engine"
+username = "sync-bot"
+# Optional. If omitted, use the Git credential helper for the configured URL.
+# token_env = "ENGINE_BITBUCKET_TOKEN"
+# Optional. If omitted, use the existing SSH configuration.
+# ssh_key = "~/.ssh/engine-sync"
+# ssh_port = 7999
+pull_requests = true
+mirror_branches = []
+
+# Separate repositories may use different hosts, users and transports.
+# To publish only a named GitHub branch, set pull_requests = false.
+# [[projects]]
+# name = "manual"
+# github = "example-org/docs"
+# bitbucket_url = "https://bitbucket.example.org"
+# project = "DOCS"
+# slug = "manual"
+# username = "docs-sync"
+# pull_requests = false
+# mirror_branches = ["main"]

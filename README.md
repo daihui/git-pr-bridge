@@ -1,0 +1,70 @@
+# Git PR Bridge
+
+让团队在 Bitbucket Server / Data Center 上发起 PR，在私有 GitHub 仓库集中评审。一个实例可同时服务多个项目。每个项目独立选择 PR 回流和按分支快进发布。
+
+## 如何使用
+
+要求 Linux、Python 3.11+、Git、OpenSSH 和 GitHub CLI。运行时只使用 Python 标准库。检出仓库后可直接运行 `python3 -m git_pr_bridge`，或通过 `pip install .` 安装 `git-pr-bridge` 命令。
+
+1. 运行 `gh auth login` 与 `gh auth setup-git`，确认当前 GitHub 账号对目标私有仓库有对应权限。GitHub PR 由这个账号创建，正文注明 Bitbucket 作者和原 PR，Git 提交保留原作者和 SHA。
+2. 配置 Bitbucket 的 SSH 密钥和可信主机。在 Git 凭据管理器保存相应账号的 HTTP(S) 凭据，或用 `token_env` 指定提供访问令牌的环境变量名。服务账号需要读取 PR、评论及写入构建状态的权限。建议使用 HTTPS。
+3. 复制 [示例配置](projects.example.toml) 并填入已获准同步的项目。检查回流范围和目标 CI 的执行环境，同步的 PR 在 GitHub 上按同仓分支触发工作流。
+
+```bash
+install -d -m 700 ~/.config/git-pr-bridge
+install -m 600 projects.example.toml ~/.config/git-pr-bridge/projects.toml
+# 编辑配置后预演，再单独启用一个项目
+python3 -m git_pr_bridge --project engine
+python3 -m git_pr_bridge --project engine --apply
+```
+
+省略 `--project` 会处理全部已配置项目。`--config` 和 `--state-dir` 可覆盖默认位置。默认预演会访问远端并可更新本地 Git 缓存，远端写入需要 `--apply`。
+
+### 给另一个项目接入
+
+在同一个 TOML 文件中追加独立的一段。每个 Bitbucket 项目仓库和 GitHub 仓库各自只能映射一次。
+
+```toml
+[[projects]]
+name = "compiler"
+github = "example-org/toolchain"
+bitbucket_url = "https://code.example.org/bitbucket"
+project = "TOOLS"
+slug = "compiler"
+username = "buildbot"
+ssh_key = "~/.ssh/team-sync"
+token_env = "TEAM_BITBUCKET_TOKEN"
+pull_requests = true
+mirror_branches = []
+```
+
+- **PR 回流**会读取该仓库所有开放 PR，向 GitHub 同名目标分支提交，默认使用 `bridge/pr-<编号>`。GitHub 需已有目标分支。源提交变化时用已知旧提交校验回流分支，防止覆盖手工变更。Bitbucket 撤回后关闭关联 GitHub PR。GitHub 的评审、合入结果与 CI 状态写回 Bitbucket 评论和构建状态。两端的合并权限由各自平台管理。
+- **分支发布**由 `mirror_branches = ["main"]` 显式启用。只对指定分支执行正常推送，分叉时停止该分支并返回失败，保留目标历史。适用于普通 Git 分支。LFS 对象、标签和分支删除需单独处理。若已有发布任务，请只保留一个写入者，并让发布任务跳过回流前缀。
+- **隔离和恢复**使用 `~/.local/state/git-pr-bridge` 下独立的文件锁、状态记录和裸仓库。状态目录权限为 0700。重复轮询会复用已关联 PR 和评论。某个项目访问失败时其余项目仍继续，整轮退出码为非零。请保持项目名称、回流前缀和仓库对应关系稳定。
+- **身份**由每个项目的 `username`、`ssh_key` 和 `token_env` 选择 Bitbucket 身份。所有项目默认沿用执行进程的 GitHub 登录。不同 GitHub 身份可分别用独立的配置、服务环境和状态目录启动。
+
+## 定时运行
+
+以下为首次安装。先准备好该用户的非交互登录和配置文件。更新时先停定时器并等待当前服务退出，再替换程序副本。
+
+```bash
+install -d -m 700 ~/.local/share/git-pr-bridge/git_pr_bridge ~/.config/systemd/user
+install -m 600 git_pr_bridge/*.py ~/.local/share/git-pr-bridge/git_pr_bridge/
+install -m 600 systemd/git-pr-bridge.* ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user start git-pr-bridge.service
+systemctl --user enable --now git-pr-bridge.timer
+systemctl --user status git-pr-bridge.timer
+journalctl --user -u git-pr-bridge.service -n 25
+```
+
+每轮结束五分钟后再执行。首次启动服务就会应用已配置的映射。服务环境可在本机通过 `systemctl --user edit git-pr-bridge.service` 指向受限的 EnvironmentFile。避免把登录信息写入仓库。暂停用 `systemctl --user disable --now git-pr-bridge.timer`。
+
+## 验证
+
+```bash
+python3 -m pytest -q
+ruff check .
+```
+
+测试使用本地 Git 传输和模拟 API，覆盖跨项目隔离、未授权目标拒绝、部分失败重试、重复轮询、作者与提交保留、CI 回传、撤回和分叉拒绝。

@@ -1,0 +1,13 @@
+[Unit]
+Description=Synchronize configured Bitbucket and GitHub repositories
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/git-pr-bridge
+Environment=GIT_TERMINAL_PROMPT=0
+Environment=GH_PROMPT_DISABLED=1
+Environment=GIT_HTTP_LOW_SPEED_LIMIT=1
+Environment=GIT_HTTP_LOW_SPEED_TIME=45
+UMask=0077
+TimeoutStartSec=30min
+ExecStart=/usr/bin/python3 -u -m git_pr_bridge --apply
