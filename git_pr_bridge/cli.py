@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .clients import Bitbucket, GitHub
 from .config import load_projects
+from .mirror import publish_all
 from .sync import ERRORS, Bridge
 from .transport import Transport
 
@@ -28,6 +29,12 @@ def run_project(project, root, apply):
             except ERRORS as exc:
                 failed = True
                 print(f"{project.name} PR import: {exc}", file=sys.stderr)
+        if project.mirror_all_default:
+            try:
+                publish_all(project, transport, apply)
+            except ERRORS as exc:
+                failed = True
+                print(f"{project.name} full mirror: {exc}", file=sys.stderr)
         for branch in project.mirror_branches:
             try:
                 transport.mirror(branch, apply)

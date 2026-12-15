@@ -25,6 +25,9 @@ class Project:
     mirror_branches: tuple[str, ...] = ()
     pull_requests: bool = True
     build_prefix: str = ""
+    mirror_all_default: str = ""
+    github_read_key: str = ""
+    github_known_hosts: str = ""
 
     def __post_init__(self):
         url = urlsplit(self.bitbucket_url)
@@ -51,16 +54,25 @@ class Project:
         if not isinstance(self.pull_requests, bool):
             raise ValueError("pull_requests must be a boolean")
         if not isinstance(self.mirror_branches, (list, tuple)) or not (
-            self.pull_requests or self.mirror_branches
+            self.pull_requests or self.mirror_branches or self.mirror_all_default
         ):
-            raise ValueError("Choose pull_requests or an explicit mirror_branches list")
-        for branch in (self.prefix + "1", *self.mirror_branches):
+            raise ValueError("Choose pull_requests, mirror_branches or mirror_all_default")
+        if not isinstance(self.mirror_all_default, str):
+            raise ValueError("mirror_all_default must name the primary branch")
+        if self.mirror_all_default and self.mirror_branches:
+            raise ValueError("Choose only one mirror mode")
+        if (self.github_read_key or self.github_known_hosts) and not self.mirror_all_default:
+            raise ValueError("GitHub read keys are only used by mirror_all_default")
+        if self.github_known_hosts and not self.github_read_key:
+            raise ValueError("github_known_hosts requires github_read_key")
+        branches = [self.mirror_all_default] if self.mirror_all_default else self.mirror_branches
+        for branch in (self.prefix + "1", *branches):
             if not all(
                 NAME.fullmatch(piece) and ".." not in piece and not piece.endswith((".lock", "."))
                 for piece in branch.split("/")
             ):
                 raise ValueError(f"Invalid branch: {branch}")
-        if not self.prefix or any(b.startswith(self.prefix) for b in self.mirror_branches):
+        if not self.prefix or any(b.startswith(self.prefix) for b in branches):
             raise ValueError("Reserved PR prefix overlaps a mirror branch")
 
     @property

@@ -25,3 +25,17 @@ mirror_branches = []
 # username = "docs-sync"
 # pull_requests = false
 # mirror_branches = ["main"]
+
+# Alternatively, publish all branches and tags, with the default branch first.
+# Requires git-lfs in PATH. Public GitHub sources must disable PR import.
+# [[projects]]
+# name = "upstream"
+# github = "example-org/upstream"
+# bitbucket_url = "https://bitbucket.example.org"
+# project = "TEAM"
+# slug = "upstream"
+# username = "sync-bot"
+# pull_requests = false
+# mirror_all_default = "main"
+# github_read_key = "~/.ssh/upstream-read"
+# github_known_hosts = "~/.ssh/known_hosts"

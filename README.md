@@ -1,6 +1,6 @@
 # Git PR Bridge
 
-让团队在 Bitbucket Server / Data Center 上发起 PR，在私有 GitHub 仓库集中评审。一个实例可同时服务多个项目。每个项目独立选择 PR 回流和按分支快进发布。
+让团队在 Bitbucket Server / Data Center 上发起 PR，在私有 GitHub 仓库集中评审。一个实例可同时服务多个项目。每个项目可单独启用 PR 回流、指定分支发布或全部分支和标签发布。
 
 ## 如何使用
 
@@ -40,8 +40,13 @@ mirror_branches = []
 
 - **PR 回流**会读取该仓库所有开放 PR，向 GitHub 同名目标分支提交，默认使用 `bridge/pr-<编号>`。GitHub 需已有目标分支。源提交变化时用已知旧提交校验回流分支，防止覆盖手工变更。Bitbucket 撤回后关闭关联 GitHub PR。GitHub 的评审、合入结果与 CI 状态写回 Bitbucket 评论和构建状态。两端的合并权限由各自平台管理。
 - **分支发布**由 `mirror_branches = ["main"]` 显式启用。只对指定分支执行正常推送，分叉时停止该分支并返回失败，保留目标历史。适用于普通 Git 分支。LFS 对象、标签和分支删除需单独处理。若已有发布任务，请只保留一个写入者，并让发布任务跳过回流前缀。
+- **全部分支和标签**使用 `mirror_all_default = "main"`，值为该仓库实际的默认分支。与非空的 `mirror_branches` 互斥。先发布默认分支，再发布其余变更。跳过回流前缀，保留目标独有分支和标签，拒绝改写历史和已有标签。逐项核验发布后的提交号。切换时先预演，停用旧发布任务后再执行 `--apply`。
+- **Git LFS** 全分支模式需要运行机安装 Git LFS 并加入服务的 PATH。Git 引用变化时先检查全部历史，传输 LFS 对象后再发布引用。预演不上传对象。若默认分支含 `.lfsconfig`，需先审核端点，任务会停止。PR 回流仍仅传输 Git 对象。
+- **公开 GitHub 仓库**仅可配置 `pull_requests = false` 作为发布来源。启用回流的项目会在每轮操作前核验 GitHub 仓库仍为私有。
 - **隔离和恢复**使用 `~/.local/state/git-pr-bridge` 下独立的文件锁、状态记录和裸仓库。状态目录权限为 0700。重复轮询会复用已关联 PR 和评论。某个项目访问失败时其余项目仍继续，整轮退出码为非零。请保持项目名称、回流前缀和仓库对应关系稳定。
 - **身份**由每个项目的 `username`、`ssh_key` 和 `token_env` 选择 Bitbucket 身份。所有项目默认沿用执行进程的 GitHub 登录。不同 GitHub 身份可分别用独立的配置、服务环境和状态目录启动。
+
+全分支模式下可配置 `github_read_key` 和 `github_known_hosts`，使用独立只读 SSH 身份获取快照。未指定时使用 Git HTTPS。API 查询和 PR 回流继续使用 GitHub CLI 和 Git HTTPS 的登录身份。
 
 ## 定时运行
 

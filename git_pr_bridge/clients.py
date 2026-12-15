@@ -40,7 +40,9 @@ class GitHub:
 
     def verify(self, write):
         info = self("")
-        if info["full_name"] != self.project.github or not info["private"]:
+        if info["full_name"] != self.project.github:
+            raise ValueError("Unexpected GitHub repository")
+        if (write or self.project.pull_requests) and not info["private"]:
             raise ValueError("Expected the configured private GitHub repository")
         if write and not info["permissions"]["push"]:
             raise ValueError("Missing GitHub write access")
