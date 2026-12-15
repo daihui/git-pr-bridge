@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -161,6 +162,15 @@ class Bridge:
             print(f"Preview Bitbucket PR {number}: {source[:12]} -> {self.project.prefix}{number}")
             return saved
         pr = self.ensure_pull(pull, saved, base)
+        # A successful Git push may be visible on the branch before the PR API.
+        # Only repeat the read, never republish a ref or send CI for a stale head.
+        for delay in (1, 2, 4):
+            if pr["head"]["sha"] == source and pr["base"]["ref"] == base:
+                break
+            if pr["state"] != "open":
+                break
+            time.sleep(delay)
+            pr = self.gh(f"pulls/{pr['number']}")
         if pr["head"]["sha"] != source or pr["base"]["ref"] != base:
             raise ValueError("GitHub has not observed the expected PR head and base yet")
         phase = "GitHub 评审中"

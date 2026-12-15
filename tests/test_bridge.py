@@ -195,3 +195,34 @@ def test_stage_preserves_author_sha_and_protects_unexpected_head(tmp_path, monke
     assert git(target, env, "rev-parse", branch).strip() == newer
     assert git(target, env, "rev-parse", "main").strip() == initial
     assert not (Path(tmp_path) / "objects.git" / "index").exists()
+
+
+@pytest.mark.parametrize("lag", [2, 10])
+def test_lagging_pr_read_does_not_republish_or_report_stale_ci(pair, monkeypatch, lag):
+    bb, gh, bridge = pair
+    assert not bridge.sweep(True)
+    stale = deepcopy(gh.pulls[0])
+    bb.pull["fromRef"]["latestCommit"] = "b" * 40
+    reads = []
+    writes = []
+    stage = bridge.transport.stage
+
+    def delayed(path, method="GET", **data):
+        if path == "pulls/1" and method == "GET":
+            reads.append(path)
+            if len(reads) <= lag:
+                return stale
+        return gh(path, method, **data)
+
+    def record_stage(*args):
+        writes.append(args)
+        return stage(*args)
+
+    monkeypatch.setattr(bridge, "gh", delayed)
+    monkeypatch.setattr(bridge.transport, "stage", record_stage)
+    monkeypatch.setattr("git_pr_bridge.sync.time.sleep", lambda delay: None)
+    assert bridge.sweep(True) == (lag > 4)
+    assert len(writes) == 1
+    assert len(reads) == min(lag + 1, 4)
+    assert len(bb.builds) == (1 if lag > 4 else 2)
+    assert len(gh.pulls) == bb.posts == 1
