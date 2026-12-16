@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Sync Bitbucket Data Center pull requests with GitHub"
 requires-python = ">=3.11"
 readme = "README.md"
+license = {file = "LICENSE"}
 
 [project.scripts]
 git-pr-bridge = "git_pr_bridge.cli:main"
